@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "safi-ifc",
+  "name": "nezegeto",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": {

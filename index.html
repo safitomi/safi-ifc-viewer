@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Böngészős IFC nézegető. A fájlok a gépeden maradnak, semmi nem kerül feltöltésre." />
+    <title>SAFI IFC nézegető</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 28 10v12L16 29 4 22V10z' fill='%232563eb'/%3E%3Cpath d='M16 3v26M4 10l12 7 12-7' stroke='%23fff' stroke-width='2' fill='none'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 10v12L16 29 4 22V10z" fill="currentColor"/><path d="M16 3v26M4 10l12 7 12-7" stroke="#fff" stroke-width="2" fill="none"/></svg>
+        <span>SAFI <strong>IFC nézegető</strong></span>
+      </div>
+      <div class="topbar-actions">
+        <button id="toggle-left" class="icon-btn only-narrow" title="Modellfa">☰</button>
+        <label class="btn primary" for="file-input">
+          <span>IFC megnyitása</span>
+          <input id="file-input" type="file" accept=".ifc,.IFC" multiple hidden />
+        </label>
+        <button id="fit-btn" class="btn" title="A teljes modell látható legyen" disabled>Teljes nézet</button>
+        <button id="proj-btn" class="btn" title="Perspektivikus / párhuzamos vetítés" disabled>Perspektíva</button>
+        <button id="help-btn" class="icon-btn" title="Súgó">?</button>
+        <button id="toggle-right" class="icon-btn only-narrow" title="Tulajdonságok">ℹ</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside id="left-panel" class="panel left">
+        <section class="panel-section" id="models-section" hidden>
+          <h2>Modellek</h2>
+          <ul id="model-list" class="tree-list"></ul>
+        </section>
+        <section class="panel-section" id="storeys-section" hidden>
+          <div class="section-head">
+            <h2>Szintek</h2>
+            <div class="mini-actions">
+              <button data-all="storeys" data-value="1">Mind</button>
+              <button data-all="storeys" data-value="0">Egyik sem</button>
+            </div>
+          </div>
+          <ul id="storey-list" class="tree-list"></ul>
+        </section>
+        <section class="panel-section" id="categories-section" hidden>
+          <div class="section-head">
+            <h2>Kategóriák</h2>
+            <div class="mini-actions">
+              <button data-all="categories" data-value="1">Mind</button>
+              <button data-all="categories" data-value="0">Egyik sem</button>
+            </div>
+          </div>
+          <ul id="category-list" class="tree-list"></ul>
+        </section>
+        <section class="panel-section" id="hidden-section" hidden>
+          <button id="unhide-btn" class="btn wide"><span>Elrejtett elemek visszaállítása (<span id="hidden-count">0</span>)</span></button>
+        </section>
+        <p class="panel-empty" id="left-empty">Nyiss meg egy IFC fájlt a modellfa megjelenítéséhez.</p>
+      </aside>
+
+      <section id="viewport" class="viewport">
+        <div id="dropzone" class="dropzone">
+          <div class="dropzone-card">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 42 14v20L24 44 6 34V14z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M24 4v40M6 14l18 10 18-10" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+            <h1>Húzd ide az IFC fájlt</h1>
+            <p>vagy <label for="file-input" class="link">válassz fájlt a gépedről</label></p>
+            <p class="privacy">🔒 A fájl nem kerül feltöltésre. A feldolgozás teljes egészében a böngésződben, a saját gépeden történik.</p>
+          </div>
+        </div>
+        <div id="drop-overlay" class="drop-overlay" hidden><span>Engedd el a fájlt a megnyitáshoz</span></div>
+        <div id="loading" class="loading" hidden>
+          <div class="loading-card">
+            <div class="loading-title" id="loading-title">Betöltés…</div>
+            <div class="progress"><div id="progress-bar" class="progress-bar"></div></div>
+            <div class="loading-sub" id="loading-sub">IFC feldolgozása</div>
+          </div>
+        </div>
+        <div id="toast" class="toast" hidden></div>
+      </section>
+
+      <aside id="right-panel" class="panel right">
+        <div id="props-empty" class="panel-empty">Kattints egy elemre a modellben a tulajdonságai megtekintéséhez.</div>
+        <div id="props" hidden></div>
+      </aside>
+    </main>
+
+    <dialog id="help-dialog">
+      <h2>Használat</h2>
+      <ul>
+        <li><b>Forgatás:</b> bal egérgomb húzása</li>
+        <li><b>Mozgatás:</b> jobb egérgomb húzása (vagy Shift + bal gomb)</li>
+        <li><b>Nagyítás:</b> egérgörgő</li>
+        <li><b>Elem kijelölése:</b> kattintás, a tulajdonságok jobb oldalt jelennek meg</li>
+        <li><b>Ráközelítés elemre:</b> dupla kattintás</li>
+        <li><b>Kijelölés megszüntetése:</b> Esc, vagy kattintás üres területre</li>
+        <li><b>Elem elrejtése:</b> kijelölés után H billentyű</li>
+        <li>Több IFC fájl is megnyitható egyszerre (pl. építész + statikus modell).</li>
+      </ul>
+      <p class="privacy">🔒 Az IFC fájlok soha nem kerülnek fel semmilyen szerverre: a program a böngészőben dolgozza fel őket, és az oldal bezárásával minden adat törlődik.</p>
+      <form method="dialog"><button class="btn primary">Bezárás</button></form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

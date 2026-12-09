@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "safi-ifc",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist/",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "r2_buckets": [
+    { "binding": "SHARES", "bucket_name": "safi-ifc-shares" }
+  ],
+  "observability": { "enabled": true }
+}

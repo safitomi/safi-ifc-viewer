@@ -3,3 +3,5 @@ dist
 public/vendor
 *.ifc
 .DS_Store
+.wrangler
+.dev.vars

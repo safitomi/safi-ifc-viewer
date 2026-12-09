@@ -39,3 +39,41 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # The full app with the sharing API on Cloudflare (Worker + R2).
+  # Skipped until the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets exist.
+  cloudflare:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SHARE_ADMIN_KEY: ${{ secrets.SHARE_ADMIN_KEY }}
+    steps:
+      - id: check
+        name: Cloudflare titkok ellenőrzése
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Cloudflare titkok még nincsenek beállítva, a Cloudflare közzététel kimarad."
+          fi
+      - if: steps.check.outputs.ready == 'true'
+        uses: actions/checkout@v7
+      - if: steps.check.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.check.outputs.ready == 'true'
+        run: npm ci
+      - if: steps.check.outputs.ready == 'true'
+        run: npm run build
+      - if: steps.check.outputs.ready == 'true'
+        name: R2 tároló létrehozása, ha még nincs
+        run: npx wrangler r2 bucket info safi-ifc-shares > /dev/null 2>&1 || npx wrangler r2 bucket create safi-ifc-shares
+      - if: steps.check.outputs.ready == 'true'
+        name: Közzététel
+        run: npx wrangler deploy
+      - if: steps.check.outputs.ready == 'true' && env.SHARE_ADMIN_KEY != ''
+        name: Megosztási kulcs beállítása
+        run: printf '%s' "$SHARE_ADMIN_KEY" | npx wrangler secret put SHARE_ADMIN_KEY

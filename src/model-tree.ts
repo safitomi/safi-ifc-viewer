@@ -2,6 +2,15 @@ import type * as FRAGS from "@thatopen/fragments";
 import { categoryFamily, categoryLabel, decodeIfcString, formatElevation, prettyIfcCode } from "./labels";
 import type { ModelIdMap, Viewer } from "./viewer";
 
+/** Visibility settings of the tree, as stored in a project file. */
+export interface TreeState {
+  hiddenModels: string[];
+  hiddenStoreys: string[];
+  hiddenCategories: string[];
+  /** Elements hidden by hand: modelId -> local ids. */
+  hiddenElements: Record<string, number[]>;
+}
+
 interface Group {
   key: string;
   label: string;
@@ -154,6 +163,32 @@ export class ModelTree {
     this.render();
   }
 
+  getState(): TreeState {
+    const hidden = (map: Map<string, Group>) => [...map.values()].filter((g) => !g.visible).map((g) => g.key);
+    const hiddenElements: Record<string, number[]> = {};
+    for (const [modelId, ids] of this.manualHidden) if (ids.size) hiddenElements[modelId] = [...ids];
+    return {
+      hiddenModels: [...this.hiddenModels],
+      hiddenStoreys: hidden(this.storeys),
+      hiddenCategories: hidden(this.categories),
+      hiddenElements,
+    };
+  }
+
+  setState(state: TreeState) {
+    const storeys = new Set(state.hiddenStoreys);
+    const categories = new Set(state.hiddenCategories);
+    for (const g of this.storeys.values()) g.visible = !storeys.has(g.key);
+    for (const g of this.categories.values()) g.visible = !categories.has(g.key);
+    this.hiddenModels = new Set(state.hiddenModels.filter((id) => this.viewer.fragments.list.has(id)));
+    this.manualHidden.clear();
+    for (const [modelId, ids] of Object.entries(state.hiddenElements)) {
+      if (this.viewer.fragments.list.has(modelId) && ids.length) this.manualHidden.set(modelId, new Set(ids));
+    }
+    this.render();
+    return this.applyVisibility();
+  }
+
   hideItems(items: ModelIdMap) {
     for (const [modelId, ids] of Object.entries(items)) {
       let set = this.manualHidden.get(modelId);
@@ -228,7 +263,7 @@ export class ModelTree {
           void this.applyVisibility();
         });
         const remove = document.createElement("button");
-        remove.className = "row-action";
+        remove.className = "row-action owner-only";
         remove.title = "Modell bezárása";
         remove.textContent = "✕";
         remove.addEventListener("click", () => this.onRemoveModel(modelId));

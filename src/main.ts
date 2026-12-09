@@ -2,8 +2,14 @@ import "./style.css";
 import { Viewer, type Selection } from "./viewer";
 import { ModelTree } from "./model-tree";
 import { PropertiesPanel } from "./properties";
+import { openSharedView, setupOwnerSharing, SHARE_ID_PATTERN, type UiDeps } from "./sharing";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// A link like ?v=<id> opens a shared model in view-only mode.
+const sharedId = new URLSearchParams(location.search).get("v");
+const viewOnly = !!sharedId && SHARE_ID_PATTERN.test(sharedId);
+if (viewOnly) document.body.classList.add("view-only");
 
 const viewportEl = $("viewport");
 const dropzone = $("dropzone");
@@ -16,6 +22,7 @@ const toast = $("toast");
 const fileInput = $<HTMLInputElement>("file-input");
 const fitBtn = $<HTMLButtonElement>("fit-btn");
 const projBtn = $<HTMLButtonElement>("proj-btn");
+const shareBtn = $<HTMLButtonElement>("share-btn");
 
 const viewer = new Viewer(viewportEl);
 
@@ -58,12 +65,31 @@ const STAGES: Record<string, string> = {
 
 function updateUiState() {
   const has = viewer.hasModels;
-  dropzone.hidden = has;
+  dropzone.hidden = has || viewOnly;
   fitBtn.disabled = !has;
   projBtn.disabled = !has;
+  shareBtn.disabled = !has;
+  projBtn.textContent = viewer.projection === "Orthographic" ? "Párhuzamos" : "Perspektíva";
 }
 
+const loadingUi = {
+  show(title: string, sub: string) {
+    loadingTitle.textContent = title;
+    loadingSub.textContent = sub;
+    progressBar.style.width = "0%";
+    loading.hidden = false;
+  },
+  progress(ratio: number, sub?: string) {
+    progressBar.style.width = `${Math.round(Math.min(1, Math.max(0, ratio)) * 100)}%`;
+    if (sub) loadingSub.textContent = sub;
+  },
+  hide() {
+    loading.hidden = true;
+  },
+};
+
 async function openFiles(files: Iterable<File>) {
+  if (viewOnly) return;
   const list = [...files].filter((f) => /\.ifc$/i.test(f.name));
   if (!list.length) {
     showToast("Csak .ifc kiterjesztésű fájlokat lehet megnyitni.", true);
@@ -132,7 +158,7 @@ fileInput.addEventListener("change", () => {
 
 let dragDepth = 0;
 window.addEventListener("dragenter", (e) => {
-  if (!e.dataTransfer?.types.includes("Files")) return;
+  if (viewOnly || !e.dataTransfer?.types.includes("Files")) return;
   dragDepth++;
   dropOverlay.hidden = false;
 });
@@ -201,6 +227,13 @@ $("toggle-right").addEventListener("click", () => {
 // --- Start -------------------------------------------------------------------
 await viewer.init();
 updateUiState();
+
+const deps: UiDeps = { viewer, tree, props, toast: showToast, loading: loadingUi, onModelsChanged: updateUiState };
+if (viewOnly) {
+  await openSharedView(sharedId!, deps);
+} else {
+  void setupOwnerSharing(deps);
+}
 
 // Handy for debugging in the browser console.
 Object.assign(window, { viewer, tree });

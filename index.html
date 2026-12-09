@@ -12,13 +12,15 @@
       <div class="brand">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 10v12L16 29 4 22V10z" fill="currentColor"/><path d="M16 3v26M4 10l12 7 12-7" stroke="#fff" stroke-width="2" fill="none"/></svg>
         <span>SAFI <strong>IFC nézegető</strong></span>
+        <span id="doc-title" class="doc-title" hidden></span>
       </div>
       <div class="topbar-actions">
         <button id="toggle-left" class="icon-btn only-narrow" title="Modellfa">☰</button>
-        <label class="btn primary" for="file-input">
+        <label class="btn primary owner-only" for="file-input">
           <span>IFC megnyitása</span>
           <input id="file-input" type="file" accept=".ifc,.IFC" multiple hidden />
         </label>
+        <button id="share-btn" class="btn owner-only" title="Csak megtekintésre szóló link a megrendelőnek" hidden disabled>Megosztás</button>
         <button id="fit-btn" class="btn" title="A teljes modell látható legyen" disabled>Teljes nézet</button>
         <button id="proj-btn" class="btn" title="Perspektivikus / párhuzamos vetítés" disabled>Perspektíva</button>
         <button id="help-btn" class="icon-btn" title="Súgó">?</button>
@@ -59,7 +61,7 @@
       </aside>
 
       <section id="viewport" class="viewport">
-        <div id="dropzone" class="dropzone">
+        <div id="dropzone" class="dropzone owner-only">
           <div class="dropzone-card">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 42 14v20L24 44 6 34V14z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M24 4v40M6 14l18 10 18-10" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
             <h1>Húzd ide az IFC fájlt</h1>
@@ -94,10 +96,81 @@
         <li><b>Ráközelítés elemre:</b> dupla kattintás</li>
         <li><b>Kijelölés megszüntetése:</b> Esc, vagy kattintás üres területre</li>
         <li><b>Elem elrejtése:</b> kijelölés után H billentyű</li>
-        <li>Több IFC fájl is megnyitható egyszerre (pl. építész + statikus modell).</li>
+        <li class="owner-only">Több IFC fájl is megnyitható egyszerre (pl. építész + statikus modell).</li>
+        <li class="owner-only"><b>Megosztás:</b> csak megtekintésre szóló linket készít a megrendelőnek. IFC fájl nem kerül fel, csak a megjelenítéshez szükséges adatok.</li>
       </ul>
-      <p class="privacy">🔒 Az IFC fájlok soha nem kerülnek fel semmilyen szerverre: a program a böngészőben dolgozza fel őket, és az oldal bezárásával minden adat törlődik.</p>
+      <p class="privacy owner-only">🔒 Az IFC fájlok soha nem kerülnek fel semmilyen szerverre: a program a böngészőben dolgozza fel őket. Megosztáskor is csak a megjelenítéshez szükséges, IFC-ként nem használható adatok kerülnek fel.</p>
+      <p class="privacy viewer-only">Ezt a modellt megtekintésre osztották meg veled.</p>
       <form method="dialog"><button class="btn primary">Bezárás</button></form>
+    </dialog>
+
+    <dialog id="share-dialog" class="wide-dialog">
+      <h2>Megosztás megtekintésre</h2>
+      <p class="muted">A megrendelő a linken csak megtekintheti a modellt, úgy, ahogy most te látod (nézőpont, szintek, kategóriák, elrejtett elemek). Letölteni nem tudja, és IFC fájl nem kerül fel, csak a megjelenítéshez szükséges adatok.</p>
+      <form id="share-form" method="dialog">
+        <div id="key-row" class="field">
+          <label for="share-key">Megosztási kulcs</label>
+          <input id="share-key" type="password" autocomplete="off" placeholder="A beállításkor megadott kulcs" />
+          <small>Csak egyszer kell megadni, ez a böngésző megjegyzi.</small>
+        </div>
+        <div class="field">
+          <label for="share-title">Cím, amit a megrendelő lát</label>
+          <input id="share-title" type="text" maxlength="200" required />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="share-password">Jelszó (nem kötelező)</label>
+            <input id="share-password" type="text" autocomplete="off" placeholder="Nincs jelszó" />
+          </div>
+          <div class="field">
+            <label for="share-expiry">Lejárat</label>
+            <select id="share-expiry">
+              <option value="7">7 nap</option>
+              <option value="30" selected>30 nap</option>
+              <option value="90">90 nap</option>
+              <option value="0">Nem jár le</option>
+            </select>
+          </div>
+        </div>
+        <div id="share-progress" class="progress" hidden><div class="progress-bar"></div></div>
+        <div id="share-result" class="share-result" hidden>
+          <label for="share-link">A megosztott link</label>
+          <div class="copy-row">
+            <input id="share-link" type="text" readonly />
+            <button type="button" id="copy-link" class="btn">Másolás</button>
+          </div>
+        </div>
+        <p id="share-error" class="form-error" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" id="my-shares-btn" class="btn">Megosztásaim</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn" data-close>Bezárás</button>
+          <button type="submit" id="share-submit" class="btn primary">Link létrehozása</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="shares-dialog" class="wide-dialog">
+      <h2>Megosztásaim</h2>
+      <p class="muted">A visszavont vagy lejárt linken a modell többé nem nyitható meg.</p>
+      <div id="shares-list" class="shares-list"></div>
+      <div class="dialog-actions">
+        <button type="button" id="forget-key" class="btn subtle">Kulcs elfelejtése ezen a gépen</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Bezárás</button>
+      </div>
+    </dialog>
+
+    <dialog id="password-dialog">
+      <h2>Jelszóval védett modell</h2>
+      <form id="password-form" method="dialog">
+        <div class="field">
+          <label for="view-password">Jelszó</label>
+          <input id="view-password" type="password" autocomplete="off" required />
+        </div>
+        <p id="password-error" class="form-error" hidden></p>
+        <div class="dialog-actions"><span class="spacer"></span><button type="submit" class="btn primary">Megnyitás</button></div>
+      </form>
     </dialog>
 
     <script type="module" src="/src/main.ts"></script>

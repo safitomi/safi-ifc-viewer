@@ -9,6 +9,12 @@ export interface Selection {
   localId: number;
 }
 
+export interface CameraState {
+  position: [number, number, number];
+  target: [number, number, number];
+  projection: "Perspective" | "Orthographic";
+}
+
 const vendorUrl = (file: string) => new URL(`vendor/${file}`, document.baseURI).href;
 
 const SELECT_STYLE: FRAGS.MaterialDefinition = {
@@ -109,7 +115,15 @@ export class Viewer {
 
   async loadIfc(file: File, onProgress: (ratio: number, stage: string) => void) {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const modelId = this.uniqueModelId(file.name);
+    return this.loadIfcBytes(bytes, file.name, onProgress);
+  }
+
+  async loadIfcBytes(
+    bytes: Uint8Array,
+    fileName: string,
+    onProgress: (ratio: number, stage: string) => void,
+    modelId = this.uniqueModelId(fileName),
+  ) {
     const model = await this.ifcLoader.load(bytes, true, modelId, {
       processData: {
         progressCallback: (progress, data) => {
@@ -119,6 +133,14 @@ export class Viewer {
       },
     });
     // The grid helps orientation in the empty scene but only adds noise behind a model.
+    if (this.grid) this.grid.visible = false;
+    this.onModelsChanged.trigger();
+    return model;
+  }
+
+  /** Loads an already converted model (fragments format), e.g. from a shared view. */
+  async loadFragments(buffer: Uint8Array, modelId: string) {
+    const model = await this.fragments.core.load(buffer, { modelId });
     if (this.grid) this.grid.visible = false;
     this.onModelsChanged.trigger();
     return model;
@@ -150,6 +172,29 @@ export class Viewer {
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     sphere.radius = Math.max(sphere.radius * 1.6, 1);
     await this.world.camera.controls.fitToSphere(sphere, true);
+  }
+
+  getCameraState(): CameraState {
+    const controls = this.world.camera.controls;
+    const p = controls.getPosition(new THREE.Vector3(), true);
+    const t = controls.getTarget(new THREE.Vector3(), true);
+    return {
+      position: [p.x, p.y, p.z],
+      target: [t.x, t.y, t.z],
+      projection: this.world.camera.projection.current === "Orthographic" ? "Orthographic" : "Perspective",
+    };
+  }
+
+  async setCameraState(state: CameraState) {
+    if (this.world.camera.projection.current !== state.projection) {
+      await this.world.camera.projection.set(state.projection);
+    }
+    await this.world.camera.controls.setLookAt(...state.position, ...state.target, false);
+    await this.fragments.core.update(true);
+  }
+
+  get projection() {
+    return this.world.camera.projection.current;
   }
 
   async toggleProjection() {
